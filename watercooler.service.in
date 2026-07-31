@@ -1,0 +1,16 @@
+[Unit]
+Description=XMG Oasis watercooler auto control (curve-based)
+Documentation=https://gist.github.com/Chocapikk/0baa8e68b87f8ed0873c39504184ebc6
+After=bluetooth.target
+# BLE drops are normal; never rate-limit restarts
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=WATERCOOLER_CONF_DIR=@CONF@
+ExecStart=@VENV@/bin/python @REPO@/wc-daemon.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

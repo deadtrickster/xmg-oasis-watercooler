@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="heat" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#00b0ff"/>
+      <stop offset="0.45" stop-color="#00e000"/>
+      <stop offset="0.75" stop-color="#ff8000"/>
+      <stop offset="1" stop-color="#ff2020"/>
+    </linearGradient>
+    <radialGradient id="hub" cx="0.5" cy="0.4" r="0.6">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#b0bec5"/>
+    </radialGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#1b1f24"/>
+  <circle cx="64" cy="64" r="50" fill="none" stroke="url(#heat)" stroke-width="4" opacity="0.55"/>
+  <g fill="url(#heat)">
+    <path d="M64,64 C 60,34 70,20 86,20 C 84,40 78,52 64,64 Z"/>
+    <path d="M64,64 C 94,60 108,70 108,86 C 88,84 76,78 64,64 Z"/>
+    <path d="M64,64 C 68,94 58,108 42,108 C 44,88 50,76 64,64 Z"/>
+    <path d="M64,64 C 34,68 20,58 20,42 C 40,44 52,50 64,64 Z"/>
+  </g>
+  <circle cx="64" cy="64" r="12" fill="url(#hub)"/>
+  <circle cx="64" cy="64" r="12" fill="none" stroke="#546e7a" stroke-width="1.5"/>
+</svg>

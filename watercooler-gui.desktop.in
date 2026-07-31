@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Watercooler Curve
+Comment=Edit the XMG Oasis fan/pump/LED curve (applied by the watercooler user service)
+Exec=@VENV@/bin/python @REPO@/watercooler-gui.py
+Icon=@ICON@
+Terminal=false
+Categories=System;Settings;HardwareSettings;
