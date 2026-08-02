@@ -49,10 +49,10 @@ DEFAULT_CURVE = {
     "interval": 5,
     "mode": "auto",
     "points": [  # thermal ramp, no green: icy blue -> red -> orange -> yellow (-> white at 100C)
-        {"temp": 50, "fan": 25, "voltage": 7, "color": "#1e78ff", "brightness": 20},
-        {"temp": 65, "fan": 50, "voltage": 8, "color": "#ff2000", "brightness": 45},
-        {"temp": 80, "fan": 75, "voltage": 11, "color": "#ff8800", "brightness": 70},
-        {"temp": 90, "fan": 90, "voltage": 12, "color": "#ffe000", "brightness": 100},
+        {"temp": 50, "fan": 25, "voltage": 7, "duty": 60, "color": "#1e78ff", "brightness": 20},
+        {"temp": 65, "fan": 50, "voltage": 8, "duty": 75, "color": "#ff2000", "brightness": 45},
+        {"temp": 80, "fan": 75, "voltage": 11, "duty": 90, "color": "#ff8800", "brightness": 70},
+        {"temp": 90, "fan": 100, "voltage": 12, "duty": 100, "color": "#ffe000", "brightness": 100},
     ],
     # led.source "temp": color + brightness are the active tier point's (glided on point
     # change); "manual": fixed hex + brightness.
@@ -283,22 +283,25 @@ def compute_state(curve, point, testing=False):
     from the point when led.source == 'temp', else from the fixed manual LED config."""
     cmode = curve.get("mode", "auto")
     if cmode == "off":
-        fan, voltage = 0, 0
+        fan, voltage, duty = 0, 0, 0
     elif cmode == "max":
-        fan, voltage = 90, 12
+        fan, voltage, duty = 100, 12, 100
     elif cmode == "manual":
-        fan, voltage = int(curve.get("fan", 50)), int(curve.get("voltage", 8))
+        fan, voltage, duty = int(curve.get("fan", 50)), int(curve.get("voltage", 8)), int(curve.get("duty", 60))
     else:
-        fan, voltage = int(point["fan"]), int(point["voltage"])
+        fan, voltage, duty = int(point["fan"]), int(point["voltage"]), int(point.get("duty", 60))
     led = curve.get("led", {})
     on = bool(led.get("on", True))
     mode = LED_MODES.get(led.get("mode", "static"), 0)
+    # max pins the LED to the hottest point too (like holding the temp at the top);
+    # auto/manual/off let the LED track the real temp via the active point.
+    led_point = sorted(curve["points"], key=lambda q: q["temp"])[-1] if cmode == "max" else point
     if led.get("source", "manual") == "temp":
-        hexv, br = point.get("color", "#00ffff"), int(point.get("brightness", 100))
+        hexv, br = led_point.get("color", "#00ffff"), int(led_point.get("brightness", 100))
     else:
         hexv, br = led.get("hex", "#00ffff"), int(led.get("brightness", 100))
     rgb = _scale_hex(hexv, br) if on else (0, 0, 0)
-    return (fan, voltage, rgb, mode, on), (hexv, br)
+    return (fan, voltage, duty, rgb, mode, on), (hexv, br)
 
 
 class Cooler:
@@ -323,11 +326,12 @@ class Cooler:
     async def _fan(self, f):
         await self.send(CMD_FAN, [0x01, max(0, min(100, int(f))), 0x00, 0x00, 0x00])
 
-    async def _pump(self, voltage):
+    async def _pump(self, voltage, duty):
         if voltage <= 0:
             await self.send(CMD_PUMP, [0x00, 0x00, 0x00, 0x00, 0x00])
         else:
-            await self.send(CMD_PUMP, [0x01, 60, VOLTAGE_CODE.get(voltage, VOLTAGE_CODE[8]), 0x00, 0x00])
+            d = max(0, min(100, int(duty)))
+            await self.send(CMD_PUMP, [0x01, d, VOLTAGE_CODE.get(voltage, VOLTAGE_CODE[8]), 0x00, 0x00])
 
     async def _led(self, rgb, mode, on):
         if on:
@@ -337,22 +341,23 @@ class Cooler:
 
     async def apply_state(self, st):
         """Set fan / pump / LED to the target state at once (no glide)."""
-        fan, voltage, rgb, mode, on = st
+        fan, voltage, duty, rgb, mode, on = st
         await self._fan(fan)
-        await self._pump(voltage)
+        await self._pump(voltage, duty)
         await self._led(rgb, mode, on)
 
     async def glide(self, old, new, steps, delay):
-        """Move all four params from the old point's values to the new point's along
-        the curve: fan and RGB ramp each step; voltage (4 discrete levels) is set once."""
-        of, orgb = old[0], old[2]
-        nf, nv, nrgb, nmode, non = new
-        await self._pump(nv)
+        """Move the params from the old point's values to the new point's along the curve:
+        fan, pump duty and RGB ramp each step; voltage (4 discrete levels) is set once."""
+        of, od, orgb = old[0], old[2], old[3]
+        nf, nv, nd, nrgb, nmode, non = new
         for i in range(1, steps + 1):
             t = i / steps
             f = round(of + (nf - of) * t)
+            d = round(od + (nd - od) * t)
             rgb = tuple(round(orgb[k] + (nrgb[k] - orgb[k]) * t) for k in range(3))
             await self._fan(f)
+            await self._pump(nv, d)
             await self._led(rgb, nmode, non)
             if i < steps:
                 await asyncio.sleep(delay)
@@ -458,6 +463,7 @@ async def control_loop(stop):
     telem = Telemetry(TELEMETRY_PATH)
     last_state = None
     was_connected = False
+    was_testing = False
     last_mtime = curve_mtime()
     log.info("curve loaded: mode=%s points=%s addr=%s", curve.get("mode"), curve["points"], curve["address"])
 
@@ -496,6 +502,9 @@ async def control_loop(stop):
         override = read_override()
         temp = override if override is not None else read_cpu_temp()
         testing = override is not None
+        if was_testing and not testing:
+            controller.ema = None   # slider released: snap EMA to the real temp, don't crawl up from the sim value
+        was_testing = testing
         if temp is None:
             log.warning("no CPU temp; skipping")
             await _sleep_or_stop(stop, curve.get("interval", 5))
@@ -516,16 +525,16 @@ async def control_loop(stop):
                 glide_on = curve.get("glide", True) and not testing
                 # glide only between static-on states; anything else sets directly
                 can_glide = (glide_on and last_state is not None
-                             and new_state[3] == 0 and new_state[4]
-                             and last_state[3] == 0 and last_state[4])
+                             and new_state[4] == 0 and new_state[5]
+                             and last_state[4] == 0 and last_state[5])
                 if can_glide:
                     await cooler.glide(last_state, new_state, GLIDE_STEPS, GLIDE_DELAY)
                 else:
                     await cooler.apply_state(new_state)
                 last_state = new_state
-                log.info("temp=%.1fC ema=%.1f -> fan=%d%% pump=%dV  LED %s @ %d%%",
-                         temp, ema, new_state[0], new_state[1],
-                         nom_hex if new_state[4] else "off", nom_br)
+                log.info("temp=%.1fC ema=%.1f -> fan=%d%% pump=%dV@%d%%  LED %s @ %d%%",
+                         temp, ema, new_state[0], new_state[1], new_state[2],
+                         nom_hex if new_state[5] else "off", nom_br)
         except Exception as e:
             log.error("write failed: %s (reconnect)", e)
             await cooler.close()
@@ -541,7 +550,7 @@ async def control_loop(stop):
                 load1 = 0.0
             cpu = cpu_meter.usage()
             telem.write(temp, ema, load1, cpu, cmode, new_state[0], new_state[1],
-                        nom_hex if new_state[4] else "off")
+                        nom_hex if new_state[5] else "off")
 
         await _sleep_or_stop(stop, 1 if testing else curve.get("interval", 5))
 

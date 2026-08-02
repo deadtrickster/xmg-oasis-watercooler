@@ -10,16 +10,18 @@ temperature curve, with a GUI to edit it.
 
 - **`wc-daemon.py`** - a systemd user service. Owns the single BLE connection (Nordic
   UART), connects by fixed address so it never scans, and reads
-  `~/.config/watercooler/curve.json`. It drives fan %, pump voltage, and the head LED off
-  the CPU package temperature. Tier + hysteresis pick the target point (robust within an
-  interval); on a tier change all four params - fan, pump voltage, LED color, LED
-  brightness - glide to the new point instead of jumping. Writes a rolling telemetry CSV
-  for tuning.
-- **`watercooler-gui.py`** - a PySide6 curve editor. Drag the fan and brightness curves,
-  set a color and brightness per point, tune hysteresis/smoothing, and scrub a simulate
-  slider - dragging it drives the real cooler so you can preview any temperature. The GUI
-  only writes `curve.json`; the daemon applies it within one poll, so the two never fight
-  over the connection.
+  `~/.config/watercooler/curve.json`. It drives fan %, pump voltage, pump duty %, and the
+  head LED off the CPU package temperature. Tier + hysteresis pick the target point (robust
+  within an interval); on a tier change all five params - fan, pump voltage, pump duty, LED
+  color, LED brightness - glide to the new point instead of jumping. Modes: `auto` (follow
+  the curve), `max` (everything flat out), `manual` (fixed fan/V/duty), `off`. Writes a
+  rolling telemetry CSV for tuning.
+- **`watercooler-gui.py`** - a PySide6 editor with a parametric-EQ view: fan, pump duty,
+  brightness and pump voltage as translucent draggable bands with a per-point color per
+  point, plus live fan and pump gauges flanking the points table. Scrub a simulate slider
+  and the whole thing previews (and can drive) the cooler at any temperature. The GUI only
+  writes `curve.json`; the daemon applies it within one poll, so the two never fight over
+  the connection.
 - **`wc-telemetry.py`** - a stdlib-only analyzer for the telemetry CSV: temperature
   distribution, time per fan tier, and boundary flapping.
 

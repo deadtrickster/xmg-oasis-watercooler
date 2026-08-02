@@ -14,10 +14,10 @@ wc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(wc)
 
 POINTS = [
-    {"temp": 50, "fan": 25, "voltage": 7, "color": "#00b0ff", "brightness": 20},
-    {"temp": 65, "fan": 50, "voltage": 8, "color": "#00e000", "brightness": 45},
-    {"temp": 80, "fan": 75, "voltage": 11, "color": "#ff8000", "brightness": 70},
-    {"temp": 90, "fan": 90, "voltage": 12, "color": "#ff0000", "brightness": 100},
+    {"temp": 50, "fan": 25, "voltage": 7, "duty": 60, "color": "#00b0ff", "brightness": 20},
+    {"temp": 65, "fan": 50, "voltage": 8, "duty": 75, "color": "#00e000", "brightness": 45},
+    {"temp": 80, "fan": 75, "voltage": 11, "duty": 90, "color": "#ff8000", "brightness": 70},
+    {"temp": 90, "fan": 90, "voltage": 12, "duty": 100, "color": "#ff0000", "brightness": 100},
 ]
 
 
@@ -254,12 +254,13 @@ def test_fade_steps_interpolates_rgb():
 
 
 def test_compute_state_auto_temp_source():
+    # state tuple: (fan, voltage, duty, rgb, mode, on)
     curve = {"mode": "auto", "led": {"on": True, "source": "temp", "mode": "static"}, "points": POINTS}
-    st, (hexv, br) = wc.compute_state(curve, POINTS[2])   # 80C: fan75 v11 #ff8000 br70
-    assert st[0] == 75 and st[1] == 11                    # fan/voltage from the point
+    st, (hexv, br) = wc.compute_state(curve, POINTS[2])   # 80C: fan75 v11 duty90 #ff8000 br70
+    assert st[0] == 75 and st[1] == 11 and st[2] == 90    # fan / voltage / duty from the point
     assert hexv == "#ff8000" and br == 70                 # color/brightness from the point
-    assert st[3] == 0 and st[4] is True                   # static, on
-    assert st[2] == wc._scale_hex("#ff8000", 70)          # rgb = color scaled by brightness
+    assert st[4] == 0 and st[5] is True                   # static, on
+    assert st[3] == wc._scale_hex("#ff8000", 70)          # rgb = color scaled by brightness
 
 
 def test_compute_state_manual_source_keeps_point_fan():
@@ -267,15 +268,17 @@ def test_compute_state_manual_source_keeps_point_fan():
              "points": POINTS}
     st, (hexv, br) = wc.compute_state(curve, POINTS[0])
     assert hexv == "#0000ff" and br == 50                 # LED fixed, not from the point
-    assert st[0] == int(POINTS[0]["fan"])                 # fan still tracks the point in auto
+    assert st[0] == int(POINTS[0]["fan"]) and st[2] == int(POINTS[0]["duty"])   # fan+duty track the point
 
 
 def test_compute_state_max_off_and_led_off():
     led = {"on": True, "source": "temp", "mode": "static"}
-    assert wc.compute_state({"mode": "max", "led": led, "points": POINTS}, POINTS[0])[0][:2] == (90, 12)
-    assert wc.compute_state({"mode": "off", "led": led, "points": POINTS}, POINTS[0])[0][:2] == (0, 0)
-    off = wc.compute_state({"mode": "auto", "led": {"on": False}, "points": POINTS}, POINTS[3])[0]
-    assert off[4] is False and off[2] == (0, 0, 0)
+    mx = wc.compute_state({"mode": "max", "led": led, "points": POINTS}, POINTS[0])[0]
+    assert mx[:3] == (100, 12, 100)                       # max drives fan/voltage/duty flat out
+    off = wc.compute_state({"mode": "off", "led": led, "points": POINTS}, POINTS[0])[0]
+    assert off[:3] == (0, 0, 0)
+    ledoff = wc.compute_state({"mode": "auto", "led": {"on": False}, "points": POINTS}, POINTS[3])[0]
+    assert ledoff[5] is False and ledoff[3] == (0, 0, 0)  # on=False, rgb black
 
 
 def test_cpu_meter_primes_then_computes(monkeypatch):

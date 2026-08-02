@@ -36,12 +36,15 @@ Three standalone programs, no shared imports. Config + telemetry live under
   - `TierController` - EMA-smoothed temp (`smoothing`) + asymmetric hysteresis
     (`hysteresis` C: ramp up immediately, cool down only past the margin) selects the
     active curve **point** (index).
-  - `compute_state(curve, point)` -> `(fan, voltage, rgb, led_mode, on)` from that point.
-    auto fan/pump come from the point; LED color/brightness come from the point when
-    `led.source == "temp"`, else from a fixed manual LED config.
+  - `compute_state(curve, point)` -> `(fan, voltage, duty, rgb, led_mode, on)` from that
+    point. Modes: auto = point; `max` = fan 100 / 12V / duty 100 and LED pinned to the
+    hottest point; `manual` = top-level `fan`/`voltage`/`duty`; `off` = 0/0/0. LED
+    color/brightness come from the point when `led.source == "temp"`, else fixed manual.
   - On a state change: if `glide` (default on) and both old/new are static+on,
-    `Cooler.glide` ramps fan and RGB over ~0.4s and snaps voltage; otherwise it sets
-    directly. So on a tier crossing all four params move to the new point together.
+    `Cooler.glide` ramps fan, pump duty and RGB over ~0.4s and snaps voltage; otherwise it
+    sets directly. So on a tier crossing all five params move to the new point together.
+    Pump has 4 discrete voltage taps (7/8/11/12V, gap 8->11) plus a 0-100 duty (the smooth
+    lever). On slider release the daemon snaps the EMA to the real temp (no crawl up).
   - Tracks `x86_pkg_temp` (CPU package = `sensors` "Package id 0").
   - Telemetry CSV `telemetry.csv` each poll (auto only): `ts,temp,temp_ema,load1,cpu,
     mode,fan,voltage,led`. `cpu` = aggregate `/proc/stat` busy% over the interval.

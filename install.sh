@@ -28,6 +28,8 @@ subst() {
 echo "==> launcher"
 mkdir -p "$appdir"
 subst "$repo/watercooler-gui.desktop.in" >"$appdir/watercooler-gui.desktop"
+# refresh the KDE app-menu cache so the launcher points at this checkout (best effort)
+command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 >/dev/null 2>&1 || true
 
 echo "==> systemd user unit"
 mkdir -p "$unitdir"
