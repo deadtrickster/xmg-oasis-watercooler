@@ -24,6 +24,10 @@ temperature curve, with a GUI to edit it.
   the connection.
 - **`wc-telemetry.py`** - a stdlib-only analyzer for the telemetry CSV: temperature
   distribution, time per fan tier, and boundary flapping.
+- **`wc-find.py`** - scans nearby BLE devices and probes each one for the cooler's
+  Nordic UART. On a hit it writes the MAC into `~/.config/watercooler/curve.json`.
+  Use this when the daemon logs `Device with address … was not found` (firmware
+  flash can change the address). Do not pair the cooler in system Bluetooth settings.
 
 ## Install
 
@@ -36,6 +40,16 @@ paths pointing at this checkout), and enables the service.
     journalctl --user -u watercooler -f                 # logs
 
 Launch the editor from **Watercooler Curve** in the app menu.
+
+If the daemon cannot find the cooler, turn the Oasis on (fans/LEDs running), close
+TCC's cooler tab, then:
+
+    ./.venv/bin/python wc-find.py
+
+That stops `watercooler.service` for the scan, writes `"address"` into
+`~/.config/watercooler/curve.json`, and starts the daemon again. `--dry-run` probes
+without writing; `--accept-name` accepts a `CoolingSystem` / `LCT…` name plus Nordic
+UART if the firmware query stays silent.
 
 ## Requirements
 
